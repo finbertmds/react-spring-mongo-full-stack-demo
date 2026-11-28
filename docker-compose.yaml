@@ -4,13 +4,16 @@ services:
     container_name: "database"
     ports:
       - 27017:27017
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=linhadmin
+      - MONGO_INITDB_ROOT_PASSWORD=thisismypassword
   api:
     build:
       context: spring-boot-student-app-api
       dockerfile: Dockerfile
     environment:
       - SPRING_PROFILES_ACTIVE=local
-      - MONGO_URL=mongodb://database:27017/dev
+      - MONGO_URL=mongodb://linhadmin:thisismypassword@database:27017/dev?authSource=admin&tls=false
     ports:
       - "8080:8080"
   web:

@@ -11,7 +11,7 @@
 ### Backend
 - Java Spring boot có nhiệm vụ cung cấp API list, add, delete users.
 - Dockerfile file build ra image chạy trên Java OpenJDK, expose port 8080.
-- Docker image nhận biến môi trường: MONGO_URL là url của MongoDB. vd: mongodb://database:27017/dev (*do Mongo local không set password, nếu sd DocumentDB connection URL sẽ khác.)
+- Docker image nhận biến môi trường: `MONGO_URL` là URL của MongoDB. Ví dụ khi chạy docker-compose: `mongodb://linhadmin:thisismypassword@database:27017/dev?authSource=admin&tls=false`.
 ### Database
 - Sử dụng image Mongo:5.0, port 27017.
 
@@ -21,38 +21,49 @@
 ### Phương án 1:
 - Frontend: Serverside Rendering trên ECS, ECR.
 - Backend: ECS, ECR.
-- Database: Document DB.
+- Database: MongoDB 5.0 chạy trên ECS bằng Task Definition và Service riêng.
 - Load Balance: ALB
 - CICD sử dụng một trong các giải pháp: Jenkins, GithubAction hoặc CodePipeline.
 - Chiến lược deploy cho backend: Rolling update hoặc Blue-Green.
 ### Phương án 2:
 - Frontend: S3 + CloudFront.
 - Backend: ECS, ECR.
-- Database: Document DB.
+- Database: MongoDB 5.0 chạy trên ECS bằng Task Definition và Service riêng.
 - Load Balance: ALB
 - CICD sử dụng một trong các giải pháp: Jenkins, GithubAction hoặc CodePipeline.
 - Chiến lược deploy cho backend: Rolling update hoặc Blue-Green.
 
 
 
-### Phương án gợi ý cho kiến trúc 1: Frontend & Backend đều triển khai lên ECS, DB: Document DB chạy Mongo, kết hợp ALB.
+### Phương án gợi ý cho kiến trúc 1: Frontend & Backend đều triển khai lên ECS, DB: MongoDB chạy trên ECS Service và Task, kết hợp ALB.
 
 ### Step thực hiện:
-#### 1. Tạo network (VPC, Subnet), Security Group & ECS Cluster, ECR repository cho FE, BE.
-#### 2. Tạo Document DB (Mongo Engine version 5.0)
-* Tạo một Custom Parameter group từ Mongo 5.0, tắt TLS=Disabled, save lại.*Lý do: Source code cung cấp sẵn chưa work với mode TLS Enabled của Mongo.
-* Tạo một Document DB Cluster sử dụng Mongo Engine 5.0. *Trong giao diện tạo Document DB, chọn option: ```Instance Based Cluster```
-* Chọn instance size db.t3.medium, Engine: 5.0.0, Number of instances: 1
-* Parameter group: Chọn Parameter group tạo ra ở bước trên.
-* Đặt username/password cho Cluster. Lưu ý username phải khác ```admin```
-* Cấu hình Security group cần thiết cho Cluster (Port 27017)
-* Sử dụng một EC2 có cài sẵn mongosh để kết nối thử đến Database. Troubleshoot nếu có issue.    
-<span style="color:red">
-*Lưu ý: DocumentDB của AWS hiện không hỗ trợ kết nối từ máy local (thông qua internet) nên bạn buộc phải tạo ra một EC2 instance cùng VPC với MongoDB, cài mongosh lên đó sau đó thử kết nối bằng câu lệnh sau nếu cần debug:
-`mongosh --host linh-test-db.cluster-cwpdzas1s9oa.ap-southeast-1.docdb.amazonaws.com:27017 --username linhadmin --password`  
-Nhập password, Enter
-* Tham khảo link của AWS: `https://docs.aws.amazon.com/documentdb/latest/developerguide/troubleshooting.connecting.html#troubleshooting.cannot-connect.public-endpoints`
-</span>
+#### 1. Tạo network (VPC, Subnet), Security Group & ECS Cluster, ECR repository cho FE, BE và database.
+#### 2. Triển khai MongoDB trên ECS bằng Task Definition và Service
+- Sử dụng cùng ECS Cluster với backend; tạo một Task Definition và một Service riêng cho database.
+- Chuẩn bị image `mongo:5.0`: pull image, tag và push vào ECR repository `database`, sau đó dùng URI image trên ECR trong Task Definition.
+- Tạo Database Task Definition:
+    - Launch type: Fargate, hệ điều hành Linux, kiến trúc X86_64, network mode: `awsvpc`; cấu hình ban đầu 1 vCPU và 2 GiB RAM cho bài lab.
+    - Container name: `database`, container port: `27017/TCP`.
+    - Đặt `MONGO_INITDB_ROOT_USERNAME=linhadmin`; lưu mật khẩu trong SSM Parameter Store dạng `SecureString`, inject vào `MONGO_INITDB_ROOT_PASSWORD` qua trường `secrets` của container. Username/password này được tạo khi MongoDB khởi tạo thư mục dữ liệu trống.
+    - Cấu hình Task Execution Role để pull image từ ECR, gửi log lên CloudWatch Logs và đọc parameter dùng làm secret. Tạo log group `/ecs/database` và cấu hình log driver `awslogs`.
+- Tạo Database Service tên `database-service`:
+    - Chọn Database Task Definition, launch type Fargate, desired tasks: `1`.
+    - Đặt task trong private subnet `10.0.3.0/24` hoặc `10.0.4.0/24`, tắt public IP và không gắn ALB/target group cho database.
+    - Gắn `database-sg`: chỉ mở inbound TCP `27017` từ security group của backend (`app-sg`) và bastion (`bastion-sg`) nếu cần debug. Cho phép outbound tương ứng từ backend/bastion tới database.
+    - Với bài lab MongoDB đơn lẻ, đặt deployment minimum healthy percent `0`, maximum percent `100` để dừng task cũ trước khi chạy task mới; database sẽ gián đoạn khi deploy. Không tăng số task để scale MongoDB nếu chưa cấu hình replica set.
+- Cấu hình ECS Service Discovery với AWS Cloud Map:
+    - Bật DNS support và DNS hostnames cho VPC; tạo private DNS namespace `student.local` trong cùng VPC.
+    - Khi tạo Database Service, bật service discovery, đặt service discovery name `database`, DNS record type `A`.
+    - Backend kết nối qua `database.student.local:27017`; không dùng IP task cố định vì IP có thể thay đổi khi ECS thay task. Xem [tài liệu ECS Service Discovery](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html).
+- Đảm bảo private subnet có kết nối tới ECR, S3, CloudWatch Logs và SSM Parameter Store qua các VPC endpoint tương ứng hoặc NAT Gateway để task pull image, ghi log và lấy secret.
+- Từ bastion/EC2 trong cùng VPC có cài `mongosh`, kiểm tra kết nối (nhập mật khẩu khi được hỏi):
+
+```bash
+mongosh "mongodb://database.student.local:27017/dev?authSource=admin" --username linhadmin --password
+```
+
+> Lưu ý lưu trữ: cấu hình Fargate cơ bản ở trên dùng storage tạm cho `/data/db`, dữ liệu sẽ mất khi task bị thay thế. Đây là cấu hình luyện tập. Nếu cần giữ dữ liệu, phải bổ sung phương án lưu trữ bền vững và backup/restore trước khi sử dụng. Xem [tài liệu Fargate ephemeral storage](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-storage.html).
 
 #### 3. Tạo sẵn một Application Load Balancer
 - Tạo Application Load Balancer, listener port 80 (hoặc 443 nếu có SSL).
@@ -63,9 +74,9 @@ Nhập password, Enter
 
 #### 4. ⁠Triển khai Backend
 - Build Dockerimage và push lên ECR. 
-- Tạo Backend Task definition, lưu ý overwrite `MONGO_URL` cho backend (lưu ý password đang lưu plaintex, cần cải thiện trong tương lai sử dụng Secret Manager)
+- Tạo Backend Task Definition; lưu toàn bộ chuỗi kết nối `MONGO_URL` trong SSM Parameter Store dạng `SecureString` và inject qua trường `secrets` của container. Task Execution Role của backend cần quyền đọc parameter này. Dùng cùng username/password đã cấu hình cho MongoDB ở bước 2; URL-encode username/password nếu chứa ký tự đặc biệt.
 <span style="color:red"> LƯU Ý phải có /dev ở cuối:  </span>
-- Ví dụ: ```mongodb://linhadmin:thisismypassword@linh-mongo.cluster-cwpdzas1s9oa.ap-southeast-1.docdb.amazonaws.com:27017/dev```
+- Ví dụ: ```mongodb://linhadmin:<url-encoded-password>@database.student.local:27017/dev?authSource=admin&tls=false```
 - Tạo Backend Service, chọn backend-target-group, listener tương ứng.
 - Test API vd GET ```<alb-domain>:80/api/students```, kết quả trả về danh sách students theo dạng Json là OK.
 
@@ -86,22 +97,33 @@ Nhập password, Enter
   + Pipeline 2: Manual build & deploy với branch/tag được chỉ định.
 - Do hạn chế về số lượng resource, cả 2 pipeline sẽ cùng deploy lên một target environment. Trong thực tế dự án, 2 pipeline sẽ deploy lên 2 target environment khác nhau.
 
-### Phương án gợi ý cho kiến trúc 2: Frontend: S3 + CloudFront, Backend: ECS, DB: Document DB chạy Mongo, kết hợp ALB.
-#### 1. Tạo network (VPC, Subnet), Security Group & ECS Cluster, ECR repository cho BE.
-#### 2. Tạo Document DB (Mongo Engine version 5.0)
-* Tạo một Custom Parameter group từ Mongo 5.0, tắt TLS=Disabled, save lại.*Lý do: Source code cung cấp sẵn chưa work với mode TLS Enabled của Mongo.
-* Tạo một Document DB Cluster sử dụng Mongo Engine 5.0. *Trong giao diện tạo Document DB, chọn option: ```Instance Based Cluster```
-* Chọn instance size db.t3.medium, Engine: 5.0.0, Number of instances: 1
-* Parameter group: Chọn Parameter group tạo ra ở bước trên.
-* Đặt username/password cho Cluster. Lưu ý username phải khác ```admin```
-* Cấu hình Security group cần thiết cho Cluster (Port 27017)
-* Sử dụng một EC2 có cài sẵn mongosh để kết nối thử đến Database. Troubleshoot nếu có issue.  
-<span style="color:red">
-*Lưu ý: DocumentDB của AWS hiện không hỗ trợ kết nối từ máy local (thông qua internet) nên bạn buộc phải tạo ra một EC2 instance cùng VPC với MongoDB, cài mongosh lên đó sau đó thử kết nối bằng câu lệnh sau nếu cần debug:
-`mongosh --host linh-test-db.cluster-cwpdzas1s9oa.ap-southeast-1.docdb.amazonaws.com:27017 --username linhadmin --password`  
-Nhập password, Enter
-* Tham khảo link của AWS: `https://docs.aws.amazon.com/documentdb/latest/developerguide/troubleshooting.connecting.html#troubleshooting.cannot-connect.public-endpoints`
-</span>
+### Phương án gợi ý cho kiến trúc 2: Frontend: S3 + CloudFront, Backend: ECS, DB: MongoDB chạy trên ECS Service và Task, kết hợp ALB.
+#### 1. Tạo network (VPC, Subnet), Security Group & ECS Cluster, ECR repository cho BE và database.
+#### 2. Triển khai MongoDB trên ECS bằng Task Definition và Service
+- Sử dụng cùng ECS Cluster với backend; tạo một Task Definition và một Service riêng cho database.
+- Chuẩn bị image `mongo:5.0`: pull image, tag và push vào ECR repository `database`, sau đó dùng URI image trên ECR trong Task Definition.
+- Tạo Database Task Definition:
+    - Launch type: Fargate, hệ điều hành Linux, kiến trúc X86_64, network mode: `awsvpc`; cấu hình ban đầu 1 vCPU và 2 GiB RAM cho bài lab.
+    - Container name: `database`, container port: `27017/TCP`.
+    - Đặt `MONGO_INITDB_ROOT_USERNAME=linhadmin`; lưu mật khẩu trong SSM Parameter Store dạng `SecureString`, inject vào `MONGO_INITDB_ROOT_PASSWORD` qua trường `secrets` của container. Username/password này được tạo khi MongoDB khởi tạo thư mục dữ liệu trống.
+    - Cấu hình Task Execution Role để pull image từ ECR, gửi log lên CloudWatch Logs và đọc parameter dùng làm secret. Tạo log group `/ecs/database` và cấu hình log driver `awslogs`.
+- Tạo Database Service tên `database-service`:
+    - Chọn Database Task Definition, launch type Fargate, desired tasks: `1`.
+    - Đặt task trong private subnet `10.0.3.0/24` hoặc `10.0.4.0/24`, tắt public IP và không gắn ALB/target group cho database.
+    - Gắn `database-sg`: chỉ mở inbound TCP `27017` từ security group của backend (`app-sg`) và bastion (`bastion-sg`) nếu cần debug. Cho phép outbound tương ứng từ backend/bastion tới database.
+    - Với bài lab MongoDB đơn lẻ, đặt deployment minimum healthy percent `0`, maximum percent `100` để dừng task cũ trước khi chạy task mới; database sẽ gián đoạn khi deploy. Không tăng số task để scale MongoDB nếu chưa cấu hình replica set.
+- Cấu hình ECS Service Discovery với AWS Cloud Map:
+    - Bật DNS support và DNS hostnames cho VPC; tạo private DNS namespace `student.local` trong cùng VPC.
+    - Khi tạo Database Service, bật service discovery, đặt service discovery name `database`, DNS record type `A`.
+    - Backend kết nối qua `database.student.local:27017`; không dùng IP task cố định vì IP có thể thay đổi khi ECS thay task. Xem [tài liệu ECS Service Discovery](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html).
+- Đảm bảo private subnet có kết nối tới ECR, S3, CloudWatch Logs và SSM Parameter Store qua các VPC endpoint tương ứng hoặc NAT Gateway để task pull image, ghi log và lấy secret.
+- Từ bastion/EC2 trong cùng VPC có cài `mongosh`, kiểm tra kết nối (nhập mật khẩu khi được hỏi):
+
+```bash
+mongosh "mongodb://database.student.local:27017/dev?authSource=admin" --username linhadmin --password
+```
+
+> Lưu ý lưu trữ: cấu hình Fargate cơ bản ở trên dùng storage tạm cho `/data/db`, dữ liệu sẽ mất khi task bị thay thế. Đây là cấu hình luyện tập. Nếu cần giữ dữ liệu, phải bổ sung phương án lưu trữ bền vững và backup/restore trước khi sử dụng. Xem [tài liệu Fargate ephemeral storage](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-storage.html).
 
 #### 3. Tạo một Application Load Balancer
 - Tạo Application Load Balancer, listener port 80 (hoặc 443 nếu có SSL).
@@ -111,8 +133,8 @@ Nhập password, Enter
 
 #### 4. ⁠Triển khai Backend
 - Build Dockerimage và push lên ECR. 
-- Tạo Backend Task definition, lưu ý overwrite `MONGO_URL` cho backend (lưu ý password đang lưu plaintex, cần cải thiện trong tương lai sử dụng Secret Manager)
-- Ví dụ: ```mongodb://linhadmin:thisismypassword@linh-mongo.cluster-cwpdzas1s9oa.ap-southeast-1.docdb.amazonaws.com:27017/dev```
+- Tạo Backend Task Definition; lưu toàn bộ chuỗi kết nối `MONGO_URL` trong SSM Parameter Store dạng `SecureString` và inject qua trường `secrets` của container. Task Execution Role của backend cần quyền đọc parameter này. Dùng cùng username/password đã cấu hình cho MongoDB ở bước 2; URL-encode username/password nếu chứa ký tự đặc biệt.
+- Ví dụ: ```mongodb://linhadmin:<url-encoded-password>@database.student.local:27017/dev?authSource=admin&tls=false```
 - Tạo Backend Service, chọn backend-target-group, listener tương ứng.
 - Test API vd GET ```<alb-domain>:80/api/students```, kết quả trả về danh sách students theo dạng Json là OK.
 
