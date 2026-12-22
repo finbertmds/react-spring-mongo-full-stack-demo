@@ -21,7 +21,6 @@ public class StudentController {
     @GetMapping("/students")
     public ResponseEntity<List<Student>> getAllStudents(@RequestParam(required = false) String firstName) {
         try {
-    		System.out.println("Getting all students");
             List<Student> students = new ArrayList<Student>();
 
             if (firstName == null)

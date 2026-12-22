@@ -113,7 +113,7 @@ resource "aws_iam_role_policy_attachment" "task_role_policy_attachment" {
 
 ####### Frontend ######
 resource "aws_cloudwatch_log_group" "frontend_log_group" {
-  name = "ecs/ecs/final-assignment-fe"
+  name = "ecs/final-assignment-fe"
   retention_in_days = 7
 }
 
