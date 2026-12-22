@@ -14,7 +14,7 @@ resource "aws_secretsmanager_secret_version" "mongodb_password_secret_version" {
 }
 
 resource "aws_docdb_cluster_parameter_group" "mongo-custom-parameter-group" {
-  family      = "docdb5.0"
+  family      = "docdb8.0"
   name        = "mongodb-custom-parameter-group"
   description = "docdb cluster parameter group"
 

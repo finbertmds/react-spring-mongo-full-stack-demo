@@ -1,7 +1,7 @@
 pipeline {
     agent any
     environment{
-        FULL_IMAGE = "450114866570.dkr.ecr.ap-southeast-2.amazonaws.com/devops-final-assignment-backend:latest"
+        FULL_IMAGE = "488834261006.dkr.ecr.ap-southeast-1.amazonaws.com/devops-final-assignment-backend:latest"
         TASK_DEFINITION =""
         NEW_TASK_DEFINITION=""
         NEW_TASK_INFO=""
@@ -18,7 +18,7 @@ pipeline {
         }
         stage('Upload image to ECR') {
             steps {
-                sh 'aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin 450114866570.dkr.ecr.ap-southeast-2.amazonaws.com'
+                sh 'aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin 488834261006.dkr.ecr.ap-southeast-1.amazonaws.com'
 
                 sh 'docker tag final-assignment-backend:latest ${FULL_IMAGE}'
                 
