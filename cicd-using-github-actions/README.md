@@ -26,7 +26,7 @@ Trong IAM, tạo OpenID Connect identity provider nếu chưa có:
 - Provider URL: `https://token.actions.githubusercontent.com`
 - Audience: `sts.amazonaws.com`
 
-Tạo IAM Role dành cho GitHub Actions với trust policy sau. Thay `<AWS_ACCOUNT_ID>`, `<GITHUB_OWNER>` và `<GITHUB_REPOSITORY>` bằng giá trị thực tế:
+Tạo IAM Role dành cho GitHub Actions với trust policy sau. Thay `<AWS_ACCOUNT_ID>`, `<GITHUB_OWNER>`, `<GITHUB_OWNER_ID>`, `<GITHUB_REPOSITORY>` và `<GITHUB_REPOSITORY_ID>` bằng giá trị thực tế:
 
 ```json
 {
@@ -40,7 +40,7 @@ Tạo IAM Role dành cho GitHub Actions với trust policy sau. Thay `<AWS_ACCOU
     "Condition": {
       "StringEquals": {
         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub": "repo:<GITHUB_OWNER>/<GITHUB_REPOSITORY>:environment:development"
+        "token.actions.githubusercontent.com:sub": "repo:<GITHUB_OWNER>@<OWNER-ID>/<GITHUB_REPOSITORY>@<REPO-ID>:environment:development"
       }
     }
   }]
@@ -48,6 +48,36 @@ Tạo IAM Role dành cho GitHub Actions với trust policy sau. Thay `<AWS_ACCOU
 ```
 
 Gắn permissions policy sau cho role. Thay `<AWS_ACCOUNT_ID>` và `<AWS_REGION>`; điều chỉnh tên tài nguyên nếu đã đổi mặc định:
+
+| Nhu cầu | Policy |
+|---|---|
+| ECR toàn quyền | `AmazonEC2ContainerRegistryFullAccess` |
+| ECS toàn quyền | `AmazonECS_FullAccess` |
+
+Vào IAM → Roles → github-actions-deploy → Permissions → Add permissions → Attach policies, tìm và chọn hai policy trên.
+
+Với iam:PassRole, thêm inline policy để cho phép GitHub truyền hai role hiện có vào ECS Task Definition:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": [
+        "arn:aws:iam::<AWS_ACCOUNT_ID>:role/final-assignment-task-execution-role",
+        "arn:aws:iam::<AWS_ACCOUNT_ID>:role/final-assignment-task-role"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "ecs-tasks.amazonaws.com"
+        }
+      }
+    }
+  ]
+}
+```
 
 ```json
 {

@@ -21,6 +21,7 @@ public class StudentController {
     @GetMapping("/students")
     public ResponseEntity<List<Student>> getAllStudents(@RequestParam(required = false) String firstName) {
         try {
+    		System.out.println("Getting all students");
             List<Student> students = new ArrayList<Student>();
 
             if (firstName == null)
@@ -41,6 +42,7 @@ public class StudentController {
 
     @GetMapping("/students/{id}")
     public ResponseEntity<Student> getStudentById(@PathVariable("id") String id) {
+        System.out.println("Getting student by ID: " + id);
         Optional<Student> studentData = studentRepository.findById(id);
         if (studentData.isPresent()) {
             return new ResponseEntity<>(studentData.get(), HttpStatus.OK);
@@ -52,6 +54,7 @@ public class StudentController {
     @PostMapping("/students")
     public ResponseEntity<Student> createStudent(@RequestBody Student student) {
         try {
+            System.out.println("Creating student: " + student.getFirstName() + " " + student.getLastName());
             Student _student = studentRepository.save(new Student(student.getFirstName(), student.getLastName()));
             return new ResponseEntity<>(_student, HttpStatus.CREATED);
         } catch (Exception e) {
@@ -61,6 +64,7 @@ public class StudentController {
 
     @PutMapping("/students/{id}")
     public ResponseEntity<Student> updateStudent(@PathVariable("id") String id, @RequestBody Student student) {
+        System.out.println("Updating student: " + student.getFirstName() + " " + student.getLastName());
         Optional<Student> studentData = studentRepository.findById(id);
 
         if (studentData.isPresent()) {
@@ -75,6 +79,7 @@ public class StudentController {
 
     @DeleteMapping("/students/{id}")
     public ResponseEntity<HttpStatus> deleteStudent(@PathVariable("id") String id) {
+        System.out.println("Deleting student by ID: " + id);
         try {
             studentRepository.deleteById(id);
             return new ResponseEntity<>(HttpStatus.NO_CONTENT);
@@ -85,6 +90,7 @@ public class StudentController {
 
     @DeleteMapping("/students")
     public ResponseEntity<HttpStatus> deleteAllStudents() {
+        System.out.println("Deleting all students");
         try {
             studentRepository.deleteAll();
             return new ResponseEntity<>(HttpStatus.NO_CONTENT);

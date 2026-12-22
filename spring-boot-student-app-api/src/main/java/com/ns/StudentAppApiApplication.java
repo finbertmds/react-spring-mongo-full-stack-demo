@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 public class StudentAppApiApplication {
 
 	public static void main(String[] args) {
+		System.out.println("Starting StudentAppApiApplication v1.0");
 		SpringApplication.run(StudentAppApiApplication.class, args);
 	}
 
