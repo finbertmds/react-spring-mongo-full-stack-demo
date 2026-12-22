@@ -84,12 +84,12 @@ mongosh "mongodb://database.student.local:27017/dev?authSource=admin" --username
 - Build Frontend tạo ra Docker image, push lên ECR.
 
 - Tạo Frontend Task definition, lưu ý overwrite `REACT_APP_API_URL` để frontend nhận diện được backend API theo cấu trúc: ```<alb-domain>:80```
-- Ví dụ: ```http://linh-test-alb-581342174.ap-southeast-2.elb.amazonaws.com:80```
+- Ví dụ: ```http://linh-test-alb-581342174.ap-southeast-1.elb.amazonaws.com:80```
 
 - Tạo Frontend Service, chọn frontend-target-group, listener tương ứng.
 
 #### 6. Test kết nối tới ALB & truy cập ứng dụng, thử add/delete user
-- URL sample: ```http://linh-test-alb-581342174.ap-southeast-2.elb.amazonaws.com:80```
+- URL sample: ```http://linh-test-alb-581342174.ap-southeast-1.elb.amazonaws.com:80```
 #### 7. Optional: Cấu hình CICD cho repo (monorepo hoặc tách thành 2 repo FE, BE) sử dụng kiến thức đã học.
 - Các bạn có thể sử dụng Jenkins hoặc CodePipeline để cấu hình CICD cho frontend & backend repository.
 - Với mỗi repository, cấu hình 2 pipeline sau:
@@ -144,7 +144,7 @@ mongosh "mongodb://database.student.local:27017/dev?authSource=admin" --username
 - Tạo một CloudFront distribution, add S3 bucket ở trên làm origin, test việc truy cập.
 - trong thư mục `react-student-management` build frontend web.
     - Chỉnh sửa file `.env`, modify `REACT_APP_API_URL` sửa thành URL của ALB theo cấu trúc: ```<alb-domain>:80/api```
-    - Ví dụ: ```http://linh-test-alb-581342174.ap-southeast-2.elb.amazonaws.com:80```
+    - Ví dụ: ```http://linh-test-alb-581342174.ap-southeast-1.elb.amazonaws.com:80```
     - Build thành static file sd lệnh `npm run build`
     - Upload toàn bộ static output lên s3 bucket
     - Test việc truy cập website, debug F12 trên Browser nếu cần thiết.

@@ -23,7 +23,7 @@
 
 #### Step 4 Kiểm tra các resource được tạo ra & thử truy cập ALB.
 - Truy cập ứng dụng thông qua ALB's DNS Vd:
-```http://udemy-devops-alb-1794027343.ap-southeast-2.elb.amazonaws.com```
+```http://udemy-devops-alb-1794027343.ap-southeast-1.elb.amazonaws.com```
 - Thử add một vài user, xóa user.
 
 #### Step 5: Cấu hình CICD cho repo Frontend & Backend 
