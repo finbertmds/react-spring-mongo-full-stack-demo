@@ -1,0 +1,20 @@
+apiVersion: eks.amazonaws.com/v1
+kind: IngressClassParams
+metadata:
+  name: student-app-alb
+spec:
+  scheme: internet-facing
+  targetType: ip
+  inboundCIDRs:
+    - 203.0.113.10/32
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: student-app-alb
+spec:
+  controller: eks.amazonaws.com/alb
+  parameters:
+    apiGroup: eks.amazonaws.com
+    kind: IngressClassParams
+    name: student-app-alb

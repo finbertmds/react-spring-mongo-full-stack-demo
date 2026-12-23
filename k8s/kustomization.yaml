@@ -1,0 +1,101 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: student-app
+
+resources:
+  - eks/namespace.yaml
+  - eks/storage-class.yaml
+  - eks/ingress.yaml
+  - mongo-persistent-volume-claim.yaml
+  - mongo-service.yaml
+  - student-app-api-deployment.yaml
+  - student-app-api-service.yaml
+  - student-app-client-deployment.yaml
+  - student-app-client-service.yaml
+
+images:
+  - name: nirajsonawane/student-app-api
+    newName: eks-student-app-api
+    newTag: lab
+  - name: nirajsonawane/student-app-client
+    newName: eks-student-app-client
+    newTag: lab
+  - name: mongo
+    newTag: '5.0'
+
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: mongo-pvc
+      spec:
+        storageClassName: student-app-gp3
+        resources:
+          requests:
+            storage: 1Gi
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: mongo
+      spec:
+        strategy:
+          type: Recreate
+        template:
+          spec:
+            nodeSelector:
+              kubernetes.io/arch: amd64
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: student-app-api
+      spec:
+        template:
+          spec:
+            nodeSelector:
+              kubernetes.io/arch: amd64
+            containers:
+              - name: student-app-api
+                readinessProbe:
+                  httpGet:
+                    path: /actuator/health
+                    port: 8080
+  - patch: |-
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: student-app-api
+        annotations:
+          alb.ingress.kubernetes.io/healthcheck-path: /actuator/health
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: student-app-client
+      spec:
+        template:
+          spec:
+            nodeSelector:
+              kubernetes.io/arch: amd64
+            containers:
+              - name: student-app-client
+                ports:
+                  - $patch: replace
+                  - containerPort: 3000
+                env:
+                  - name: REACT_APP_API_URL
+                    value: /
+                readinessProbe:
+                  httpGet:
+                    path: /
+                    port: 3000
+  - patch: |-
+      - op: replace
+        path: /spec/ports/0/targetPort
+        value: 3000
+    target:
+      kind: Service
+      name: student-app-client-service

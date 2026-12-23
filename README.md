@@ -1,4 +1,7 @@
 ## Đây là một hệ thống gồm 3 thành phần: Frontend, Backend & Database dùng để các bạn luyện tập việc triển khai hệ thống lên AWS sử dụng các công nghệ & kiến thức đã học.
+
+[Hướng dẫn chạy Student App trên Amazon EKS](k8s/README.md)
+
 ## Trước khi các bạn bắt đầu, đảm bảo project có thể run bởi docker-compose:
 - `docker-compose -f docker-compose.yaml up -d`
 - Sau đó truy cập vào `localhost:3000` để xem website. Thử add một vài user, view list users.
@@ -6,11 +9,11 @@
 ## Giải thích về cấu trúc project
 ### Frontend
 - Nodejs project có nhiệm vụ list, add, delete users.
-- Dockerfile build ra image base trên Node20, expose port 3000.
-- Docker image nhận biến môi trường: REACT_APP_API_URL là url của API Backend. vd: localhost:8080
+- Dockerfile dùng Node 20 để build React, sau đó đóng gói bản build vào image Nginx Alpine phục vụ ở cổng 3000.
+- Container đọc `REACT_APP_API_URL` khi khởi động. Giá trị mặc định là `http://localhost:8080`.
 ### Backend
 - Java Spring boot có nhiệm vụ cung cấp API list, add, delete users.
-- Dockerfile file build ra image chạy trên Java OpenJDK, expose port 8080.
+- Dockerfile dùng Maven để build JAR, sau đó chạy JAR trên Temurin JRE 21 Alpine ở cổng 8080.
 - Docker image nhận biến môi trường: `MONGO_URL` là URL của MongoDB. Ví dụ khi chạy docker-compose: `mongodb://linhadmin:thisismypassword@database:27017/dev?authSource=admin&tls=false`.
 ### Database
 - Sử dụng image Mongo:5.0, port 27017.
