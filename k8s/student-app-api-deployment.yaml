@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: student-app-api
-          image: nirajsonawane/student-app-api:0.0.1-SNAPSHOT
+          image: ecr-registry.invalid/devops-final-assignment-backend:replace-me
           imagePullPolicy: Always
           ports:
             - containerPort: 8080

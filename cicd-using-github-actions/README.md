@@ -172,4 +172,5 @@ Khi workflow có trên default branch, vào **Actions → Build and push images 
 - Workflow build cả frontend và backend cho `linux/amd64`. Để trống `ref` để build commit của nhánh đã chọn, hoặc chọn branch, tag hay commit SHA đáng tin cậy.
 - Workflow dùng `AWS_ACCESS_KEY_ID` và `AWS_SECRET_ACCESS_KEY` của environment `development` ở mục 5. IAM user cần các quyền ECR trong policy ở mục 2.
 - Hai ECR repository phải có sẵn trong tài khoản AWS của access key và region `AWS_REGION`. Tên repository lấy từ `FRONTEND_ECR_REPOSITORY` và `BACKEND_ECR_REPOSITORY`, với giá trị mặc định ở mục 3.
-- Mỗi image có tag `<commit-sha>-<run-id>-<run-attempt>`. Sau khi push, URI đầy đủ xuất hiện trong **Summary** của lượt chạy để dùng khi triển khai.
+- Mỗi image được push với cả tag `latest` và tag `<commit-sha>-<run-id>-<run-attempt>`. Cả hai URI xuất hiện trong **Summary**. Các lượt chạy được xếp hàng để tránh cập nhật `latest` đồng thời.
+- Để cập nhật `latest` ở những lần push tiếp theo, hai ECR repository cần cho phép ghi đè tag này. [Cấu hình tag mutability trong Amazon ECR](https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html)

@@ -12,15 +12,17 @@ Chạy các lệnh bằng **PowerShell** từ thư mục gốc của repo. Cần
 $Region = 'ap-southeast-1'
 $Cluster = 'student-eks-lab'
 $Namespace = 'student-app'
-$ApiRepo = "$Cluster-api"
-$ClientRepo = "$Cluster-client"
+$ApiRepo = 'devops-final-assignment-backend'
+$ClientRepo = 'devops-final-assignment-frontend'
 $ImageTag = Get-Date -Format 'yyyyMMdd-HHmmss'
+$ApiTag = $ImageTag
+$ClientTag = $ImageTag
 
 $Account = aws sts get-caller-identity --query Account --output text
 if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra thông tin đăng nhập AWS.' }
 $Registry = "$Account.dkr.ecr.$Region.amazonaws.com"
-$ApiImage = "${Registry}/${ApiRepo}:${ImageTag}"
-$ClientImage = "${Registry}/${ClientRepo}:${ImageTag}"
+$ApiImage = "${Registry}/${ApiRepo}:${ApiTag}"
+$ClientImage = "${Registry}/${ClientRepo}:${ClientTag}"
 ```
 
 ## 2. Tạo cluster EKS Auto Mode
@@ -35,7 +37,7 @@ kubectl --context $Cluster get nodepools
 
 ## 3. Build và push image lên ECR
 
-Chạy `create-repository` một lần cho mỗi repository. Lần build sau dùng tag mới và push vào repository đã có. Các manifest EKS chọn node `amd64`, tương ứng với `--platform linux/amd64`. [Hướng dẫn push image lên Amazon ECR](https://docs.aws.amazon.com/AmazonECR/latest/userguide/docker-push-ecr-image.html)
+Nếu hai image đã có trong ECR, đặt `$ApiTag` và `$ClientTag` ở bước 1 theo tag đã push, rồi chuyển thẳng đến bước 4 nếu cluster đã sẵn sàng. Nếu cần build, chỉ chạy `create-repository` cho repository chưa tồn tại. Các manifest EKS chọn node `amd64`, tương ứng với `--platform linux/amd64`. [Hướng dẫn push image lên Amazon ECR](https://docs.aws.amazon.com/AmazonECR/latest/userguide/docker-push-ecr-image.html)
 
 ```powershell
 aws ecr create-repository --repository-name $ApiRepo --region $Region
@@ -65,7 +67,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Tạo cấu hình ALB thất bại.' }
 
 $Manifest = kubectl kustomize ./k8s
 if ($LASTEXITCODE -ne 0) { throw 'Render manifest Kustomize thất bại.' }
-$Manifest = ($Manifest -join "`n").Replace('eks-student-app-api:lab', $ApiImage).Replace('eks-student-app-client:lab', $ClientImage)
+$Manifest = ($Manifest -join "`n").Replace("ecr-registry.invalid/${ApiRepo}:replace-me", $ApiImage)
+$Manifest = $Manifest.Replace("ecr-registry.invalid/${ClientRepo}:replace-me", $ClientImage)
+if ($Manifest.Contains('ecr-registry.invalid/')) { throw 'Còn URI image ECR mẫu trong manifest.' }
 $Manifest | kubectl --context $Cluster apply -f -
 ```
 
@@ -109,14 +113,49 @@ Xóa Ingress trước, rồi kiểm tra trong EC2 → Load Balancers tại đún
 kubectl --context $Cluster -n $Namespace delete ingress student-app-ingress --ignore-not-found
 ```
 
-Sau khi ALB đã biến mất, xóa các tài nguyên còn lại. Hai lệnh ECR xóa cả repository lẫn image của bài lab.
+Sau khi ALB đã biến mất, xóa các tài nguyên Kubernetes và cluster.
 
 ```powershell
 kubectl --context $Cluster delete namespace $Namespace --ignore-not-found
 kubectl --context $Cluster delete -f ./k8s/eks/alb.yaml --ignore-not-found
 kubectl --context $Cluster delete storageclass student-app-gp3 --ignore-not-found
 eksctl delete cluster --name $Cluster --region $Region --wait
-
-aws ecr delete-repository --repository-name $ApiRepo --region $Region --force
-aws ecr delete-repository --repository-name $ClientRepo --region $Region --force
 ```
+
+### Xóa repository ECR
+
+Nếu đã tạo hai repository riêng cho bài lab và không còn dùng chúng, chạy các lệnh sau với đúng tài khoản AWS và `$Region` ở bước 1. `--force` xóa repository cùng toàn bộ image và tag bên trong. [Tài liệu AWS CLI về xóa repository ECR](https://docs.aws.amazon.com/cli/latest/reference/ecr/delete-repository.html)
+
+```powershell
+aws ecr delete-repository --repository-name devops-final-assignment-frontend --region $Region --force
+aws ecr delete-repository --repository-name devops-final-assignment-backend --region $Region --force
+```
+
+### Kiểm tra tài nguyên còn lại
+
+Chạy các lệnh chỉ đọc bên dưới sau khi dọn. Dùng lại `$Region`, `$Cluster`, `$ClientRepo` và `$ApiRepo` ở bước 1. Đối chiếu `Account` từ lệnh đầu tiên với tài khoản AWS đã dùng để triển khai.
+
+```powershell
+aws sts get-caller-identity --query Account --output text
+
+# EKS theo tên cluster
+aws eks list-clusters --region $Region --query "clusters[?@=='${Cluster}']" --output json
+
+# ALB theo tag của cluster EKS Auto Mode
+aws resourcegroupstaggingapi get-resources --region $Region `
+    --tag-filters "Key=eks:eks-cluster-name,Values=${Cluster}" `
+    --resource-type-filters elasticloadbalancing:loadbalancer `
+    --query "ResourceTagMappingList[?contains(ResourceARN, ':loadbalancer/app/')].ResourceARN" --output json
+
+# EBS theo tag của cluster EKS Auto Mode
+aws ec2 describe-volumes --region $Region --filters "Name=tag:eks:eks-cluster-name,Values=${Cluster}" `
+    --query 'Volumes[].{Id:VolumeId,State:State,SizeGiB:Size}' --output json
+
+# ECR theo tên repository frontend và backend
+aws ecr describe-repositories --region $Region `
+    --query "repositories[?repositoryName=='${ClientRepo}' || repositoryName=='${ApiRepo}'].repositoryUri" --output json
+```
+
+Kết quả `[]` nghĩa là truy vấn chạy thành công và không tìm thấy tài nguyên khớp. Nếu vẫn có kết quả, tài nguyên đó còn tồn tại hoặc đang được AWS dọn. Với EBS, trạng thái `available` nghĩa là volume còn tồn tại dù đã tách khỏi node. Nếu gặp `AccessDenied`, kiểm tra quyền đọc rồi chạy lại. [Truy vấn tài nguyên theo tag](https://docs.aws.amazon.com/cli/latest/reference/resourcegroupstaggingapi/get-resources.html) · [Kiểm tra EBS volume](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-volumes.html)
+
+Hai truy vấn ALB và EBS dựa vào tag `eks:eks-cluster-name`. Nếu tag đã bị đổi hoặc gỡ, đối chiếu trực tiếp bằng DNS hoặc ARN của ALB và ID `vol-...` của EBS. [Tag ALB của EKS Auto Mode](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonEKSLoadBalancingPolicy.html) · [Tag EBS của EKS Auto Mode](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonEKSBlockStoragePolicyV2.html)

@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: build-push-ecr-development
+  cancel-in-progress: false
+
 jobs:
   publish:
     name: Push ${{ matrix.component }} image
@@ -67,7 +71,11 @@ jobs:
           registry="${account_id}.dkr.ecr.${AWS_REGION}.amazonaws.com"
           aws ecr get-login-password --region "$AWS_REGION" |
             docker login --username AWS --password-stdin "$registry"
-          image_uri="${registry}/${ECR_REPOSITORY}:${IMAGE_TAG}"
-          docker tag "student-app:$IMAGE_TAG" "$image_uri"
-          docker push "$image_uri"
-          printf 'Image đã push: `%s`\n' "$image_uri" >> "$GITHUB_STEP_SUMMARY"
+          repository_uri="${registry}/${ECR_REPOSITORY}"
+          versioned_image="$repository_uri:$IMAGE_TAG"
+          latest_image="$repository_uri:latest"
+          docker tag "student-app:$IMAGE_TAG" "$versioned_image"
+          docker tag "student-app:$IMAGE_TAG" "$latest_image"
+          docker push "$versioned_image"
+          docker push "$latest_image"
+          printf 'Image đã push:\n\n- `%s`\n- `%s`\n' "$versioned_image" "$latest_image" >> "$GITHUB_STEP_SUMMARY"

@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: student-app-client
-          image: nirajsonawane/student-app-client
+          image: ecr-registry.invalid/devops-final-assignment-frontend:replace-me
           imagePullPolicy: Always
           ports:
             - containerPort: 80

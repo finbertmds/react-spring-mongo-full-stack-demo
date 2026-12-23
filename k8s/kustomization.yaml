@@ -15,12 +15,6 @@ resources:
   - student-app-client-service.yaml
 
 images:
-  - name: nirajsonawane/student-app-api
-    newName: eks-student-app-api
-    newTag: lab
-  - name: nirajsonawane/student-app-client
-    newName: eks-student-app-client
-    newTag: lab
   - name: mongo
     newTag: '5.0'
 
