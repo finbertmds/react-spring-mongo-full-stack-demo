@@ -1,0 +1,72 @@
+name: Deploy backend to ECS (Access Key)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag hoặc commit SHA cần build/deploy (để trống dùng ref đã chọn)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Dùng chung concurrency group với workflow OIDC của cùng ECS service.
+concurrency:
+  group: ecs-backend-development
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+  AWS_PAGER: ''
+  ECR_REPOSITORY: ${{ vars.BACKEND_ECR_REPOSITORY || 'devops-final-assignment-backend' }}
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER || 'final-assignment-ecs-cluster' }}
+  ECS_SERVICE: ${{ vars.BACKEND_ECS_SERVICE || 'final-assignment-be' }}
+  TASK_FAMILY: backend-task-definition
+  CONTAINER_NAME: java-container
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: development
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Build Docker image
+        working-directory: spring-boot-student-app-api
+        run: |
+          set -euo pipefail
+          # Dùng SHA thực tế khi chạy thủ công với branch/tag khác workflow ref.
+          image_tag="$(git rev-parse HEAD)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "IMAGE_TAG=$image_tag" >> "$GITHUB_ENV"
+          docker build --tag "student-backend:$image_tag" .
+
+      - name: Configure AWS credentials (Access Key)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login and push image to ECR
+        run: |
+          set -euo pipefail
+          account_id=$(aws sts get-caller-identity --query Account --output text)
+          registry="${account_id}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login --username AWS --password-stdin "$registry"
+          image_uri="${registry}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+          docker tag "student-backend:$IMAGE_TAG" "$image_uri"
+          docker push "$image_uri"
+          echo "IMAGE_URI=$image_uri" >> "$GITHUB_ENV"
+
+      - name: Register task definition and deploy ECS service
+        run: bash cicd-using-github-actions/deploy.sh

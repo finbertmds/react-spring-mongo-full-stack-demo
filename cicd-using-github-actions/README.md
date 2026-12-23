@@ -143,11 +143,11 @@ Trong **Settings → Secrets and variables → Actions → Variables**, tạo:
 | `FRONTEND_ECS_SERVICE` | Không | `final-assignment-fe` |
 | `BACKEND_ECS_SERVICE` | Không | `final-assignment-be` |
 
-Không cần lưu `AWS_ACCESS_KEY_ID` hoặc `AWS_SECRET_ACCESS_KEY`. ECR registry được xác định từ AWS account mà role đang assume.
+Hai workflow OIDC chỉ cần `AWS_ROLE_ARN` để xác thực với AWS. ECR registry được xác định từ AWS account mà role đang assume.
 
 ## 4. Chạy pipeline
 
-**Tự động:** push/merge vào `develop`; chỉ workflow có source thay đổi được chạy. Thay đổi `deploy.sh` chạy cả hai. Sửa `on.push.branches` nếu dùng nhánh khác.
+**Tự động:** push/merge vào `master`; chỉ workflow có source thay đổi được chạy. Thay đổi `deploy.sh` chạy cả hai. Sửa `on.push.branches` nếu dùng nhánh khác.
 
 **Thủ công:** đưa các workflow lên default branch để GitHub hiển thị nút chạy. Vào **Actions → Deploy frontend/backend to ECS → Run workflow**. Chọn workflow branch, nhập `ref` là branch, tag hoặc commit SHA cần build, ví dụ `develop`, `v1.0.0`; để trống sẽ build commit của workflow ref đã chọn. Ref source cần chứa cả source và `cicd-using-github-actions/deploy.sh`. Environment kiểm soát ref chạy workflow; input `ref` chỉ nên trỏ tới code đáng tin cậy vì Dockerfile sẽ được thực thi.
 
@@ -156,3 +156,11 @@ Hai chế độ cùng deploy vào `development`. Concurrency theo từng service
 Kiểm tra log Actions, ECS deployments và truy cập ALB để thử thêm/xóa student. Nếu waiter hết thời gian hoặc service rollback về revision cũ, workflow thất bại; xem ECS service events và CloudWatch Logs để tìm lỗi health check, pull image hoặc cấu hình ứng dụng. Workflow không tự rollback; ECS circuit breaker/rollback tùy cấu hình service hiện có.
 
 Nếu tách thành hai repository như hướng dẫn Jenkins: copy workflow tương ứng vào `.github/workflows/` và `deploy.sh` vào `cicd-using-github-actions/` của từng repo; sửa `working-directory` thành `.` và path filter thành đường dẫn source thực tế. Cấu hình Environment, variables và OIDC trust riêng cho mỗi repository.
+
+## 5. Deploy thủ công bằng AWS access key
+
+Hai workflow dùng access key triển khai vào environment `development` và dùng chung concurrency group với workflow OIDC của từng ECS service. Khi push lên `master`, các workflow OIDC tiếp tục chạy theo bộ lọc đường dẫn hiện có.
+
+1. Tạo access key cho IAM user dành riêng cho việc deploy. Gắn cho user policy giới hạn quyền ECR, ECS và `iam:PassRole` ở mục 2. Access key phải thuộc tài khoản AWS chứa các ECR repository và ECS service đích.
+2. Vào **Settings → Environments → development → Environment secrets** và thêm `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
+3. Khi workflow có trên default branch, vào **Actions**, chọn [Deploy frontend to ECS (Access Key)](../.github/workflows/deploy-frontend-access-key.yml) hoặc [Deploy backend to ECS (Access Key)](../.github/workflows/deploy-backend-access-key.yml), rồi chọn **Run workflow**. Có thể để trống `ref` để dùng commit của nhánh đã chọn. Nếu nhập `ref`, hãy chọn mã nguồn đáng tin cậy có chứa script deploy.
