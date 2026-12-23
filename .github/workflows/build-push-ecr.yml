@@ -1,0 +1,73 @@
+name: Build and push images to ECR
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag hoặc commit SHA cần build (để trống dùng ref đã chọn)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Push ${{ matrix.component }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: development
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: frontend
+            context: react-student-management
+            repository_variable: FRONTEND_ECR_REPOSITORY
+            default_repository: devops-final-assignment-frontend
+          - component: backend
+            context: spring-boot-student-app-api
+            repository_variable: BACKEND_ECR_REPOSITORY
+            default_repository: devops-final-assignment-backend
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+      AWS_PAGER: ''
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Build Docker image
+        env:
+          BUILD_CONTEXT: ${{ matrix.context }}
+        run: |
+          set -euo pipefail
+          image_tag="$(git rev-parse HEAD)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --platform linux/amd64 --tag "student-app:$image_tag" "$BUILD_CONTEXT"
+          echo "IMAGE_TAG=$image_tag" >> "$GITHUB_ENV"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Push image to ECR
+        env:
+          ECR_REPOSITORY: ${{ vars[matrix.repository_variable] || matrix.default_repository }}
+        run: |
+          set -euo pipefail
+          account_id=$(aws sts get-caller-identity --query Account --output text)
+          registry="${account_id}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login --username AWS --password-stdin "$registry"
+          image_uri="${registry}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+          docker tag "student-app:$IMAGE_TAG" "$image_uri"
+          docker push "$image_uri"
+          printf 'Image đã push: `%s`\n' "$image_uri" >> "$GITHUB_STEP_SUMMARY"

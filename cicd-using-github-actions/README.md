@@ -164,3 +164,12 @@ Hai workflow dùng access key triển khai vào environment `development` và d�
 1. Tạo access key cho IAM user dành riêng cho việc deploy. Gắn cho user policy giới hạn quyền ECR, ECS và `iam:PassRole` ở mục 2. Access key phải thuộc tài khoản AWS chứa các ECR repository và ECS service đích.
 2. Vào **Settings → Environments → development → Environment secrets** và thêm `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
 3. Khi workflow có trên default branch, vào **Actions**, chọn [Deploy frontend to ECS (Access Key)](../.github/workflows/deploy-frontend-access-key.yml) hoặc [Deploy backend to ECS (Access Key)](../.github/workflows/deploy-backend-access-key.yml), rồi chọn **Run workflow**. Có thể để trống `ref` để dùng commit của nhánh đã chọn. Nếu nhập `ref`, hãy chọn mã nguồn đáng tin cậy có chứa script deploy.
+
+## 6. Build và push image lên ECR
+
+Khi workflow có trên default branch, vào **Actions → Build and push images to ECR → Run workflow**. [Tệp workflow](../.github/workflows/build-push-ecr.yml)
+
+- Workflow build cả frontend và backend cho `linux/amd64`. Để trống `ref` để build commit của nhánh đã chọn, hoặc chọn branch, tag hay commit SHA đáng tin cậy.
+- Workflow dùng `AWS_ACCESS_KEY_ID` và `AWS_SECRET_ACCESS_KEY` của environment `development` ở mục 5. IAM user cần các quyền ECR trong policy ở mục 2.
+- Hai ECR repository phải có sẵn trong tài khoản AWS của access key và region `AWS_REGION`. Tên repository lấy từ `FRONTEND_ECR_REPOSITORY` và `BACKEND_ECR_REPOSITORY`, với giá trị mặc định ở mục 3.
+- Mỗi image có tag `<commit-sha>-<run-id>-<run-attempt>`. Sau khi push, URI đầy đủ xuất hiện trong **Summary** của lượt chạy để dùng khi triển khai.
